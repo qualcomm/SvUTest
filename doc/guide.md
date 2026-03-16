@@ -40,6 +40,7 @@ Test top is a wrapper around the DUT and needs to be built once per DUT. The tes
 
 ```systemverilog
 module fibonacci_utest_top
+    import fibonacci_utest_pkg::*;
 #(
     type T_test_case = bit
 )(
@@ -70,24 +71,25 @@ module fibonacci_utest_top
     // ---------------------------------------------------------------------- //
     
     initial begin
-        T_test_case test = new(tc, dc, in, out);
+        fibonacci_utest_blob blob = new(tc, dc, in, out);
+        T_test_case test = new(blob);
         test.run();
     end
 endmodule
 ```
 
-The test top needs to accept a compile time parameter test_case which describes a test case that runs on the DUT and an interface port of type ``svutest_test_ctrl_if.target`` which controls the simulation of the DUT.
+The test top needs to accept a compile time parameter ``T_test_case`` which describes a test case that runs on the DUT and an interface port of type ``svutest_test_ctrl_if.target`` which controls the simulation of the DUT.
 
-The test top further instantiates all the SV interfaces that connect to the DUT, including clock and reset. Clock and reset are controlled by a built-in interface called ``svutest_dut_ctrl_if``. ``svutest_dut_ctrl_if`` also has an signal called ``done`` which the test top should drive to logic high to indicate the DUT is done processing the workload.
+The test top further instantiates all the SV interfaces that connect to the DUT, including clock and reset. Clock and reset are controlled by a built-in interface called ``svutest_dut_ctrl_if``. ``svutest_dut_ctrl_if`` also has an signal called ``done`` which the test top should drive to logic high to indicate the DUT is done processing the workload. ``svutest_req_payload_rsp_if`` is a built-in interface that supports a request-response handshake with a parameterizable payload for the request.
 
-The test top needs to create an instance of ``T_test_case`` inside an ``initial`` block and call ``run()`` on it. The constructor for ``T_test_case`` needs to accept the ``svutest_test_ctrl_if``, ``svutest_dut_ctrl_if`` and other interfaces. ``svutest_req_payload_rsp_if`` is a built-in interface that supports a request-response handshake with a parameterizable payload for the request.
+The test top needs to create an instance of an interface blob class inside an ``initial`` block. The constructor for the interface blob class needs to accept the ``svutest_test_ctrl_if``, ``svutest_dut_ctrl_if`` and other interfaces. ``T_test_case`` needs to be instantiated afterward, and must accept the blob as an argument. As a last step, the ``run()`` method must be called on the ``T_test_case`` instance.
 
-### Test case base class
+### Interface Blob class
 
-Once the test_top is built, a test case base class that drives the input interfaces and evaluates the output transactions needs to be created by deriving from ``svutest_pkg::test_case``. This class acts as a base class for all test sequences for the current DUT. ``svutest_pkg::test_case`` class drives the clock and reset to the DUT while monitoring the ``done`` in addition to providing hoooks to manage the input and output interfaces of the DUT. The constructor of ``svutest_pkg::test_case`` accepts the svutest_test_ctrl_if interface, svutest_dut_ctrl_if interface and a test name as arguments. The example below creates a base class called ``fibonacci_utest``:
+An interface blob class that holds the test_ctrl dut_ctrl and other interfaces needs to be created before the test top can be built. This class must be derived from ``svutest_pkg::if_blob``. The constructor of this class must pass the test_ctrl and dut_ctrl interfaces to the if_blob base. The example below creates a base class called ``fibonacci_utest``:
 
 ```systemverilog
-virtual class fibonacci_utest extends test_case;
+virtual class fibonacci_utest_blob extends if_blob;
     valid_data_ready_injector#(logic[7:0]) m_in_injector;
     valid_data_ready_extractor#(logic[31:0]) m_out_extractor;
     
@@ -95,10 +97,9 @@ virtual class fibonacci_utest extends test_case;
         virtual svutest_test_ctrl_if.target vif_test_ctrl,
         virtual svutest_dut_ctrl_if.driver vif_dut_ctrl,
         virtual svutest_req_payload_rsp_if#(logic[7:0]).driver vif_in,
-        virtual svutest_req_payload_rsp_if#(logic[31:0]).target vif_out,
-        string test_case_name
+        virtual svutest_req_payload_rsp_if#(logic[31:0]).target vif_out
     );
-        super.new(vif_test_ctrl, vif_dut_ctrl, $sformatf("fibonacci:%0s", test_case_name));
+        super.new(vif_test_ctrl, vif_dut_ctrl);
         
         m_in_injector = new(vif_in);
         m_out_extractor = new(vif_out);
@@ -109,34 +110,48 @@ virtual class fibonacci_utest extends test_case;
 endclass
 ```
 
-An injector or an extractor needs to be created per interface, depending on the direction of the transaction. The example above creates one injector and one extractor inside the class. The constructor of ``fibonacci_utest`` must attach each injector/extractor to the test case by calling the ``add()`` method of ``svutest_pkg::test_case``.
+An injector or an extractor needs to be created per interface, depending on the direction of the transaction. The example above creates one injector and one extractor inside the class. The constructor of ``fibonacci_utest_blob`` must attach each injector/extractor to the test case by calling the ``add()`` method of ``svutest_pkg::if_blob``.
 
-The base class is built once per DUT.
+The interface blob is built once per DUT.
 
 ### Test case classes
 
-Once the injectors and extractors are set up, the user needs to extend the base class for each test scenario and override two virtual functions ``test_case::populate()`` and ``test_case::check()``. ``populate()`` is used to populate the input data for all the injectors. The injector class provides a function ``put()`` to push a transaction into its internal queue. Any number of ``put()`` calls may be made from the ``populate`` function. The actual injection of the transactions to the DUT will be done later, once the simulation starts.
+Once the interface blob is built, a test case classes that drives the input interfaces and evaluates the output transactions needs to be created by deriving from ``svutest_pkg::test_case``, per test scenario. ``svutest_pkg::test_case`` class drives the clock and reset to the DUT while monitoring the ``done`` in addition to providing hooks to manage the input and output interfaces of the DUT. The constructor of ``svutest_pkg::test_case`` accepts the interace blob and a test name as arguments.
 
-The transactions emitted from the output channels of the DUT are collected by the extractor and populated into an internal queue. This queue can be accessed from using the method ``extractor::get_queue()`` inside the virtual function ``check()``  and queried for correctness. Two macros ``SVUTEST_ASSERT(expr)`` and ``SVUTEST_ASSERT_EQ(expr_lhs, expr_rhs)`` are provided in ``svutest_defines.svh`` to help the user with the line numbers and a summary.
+The user needs to override two virtual functions ``test_case::populate()`` and ``test_case::check()`` per test case. ``populate()`` is used to populate the input data for all the injectors inside the blob. The injector class provides a function ``put()`` to push a transaction into its internal queue. Any number of ``put()`` calls may be made from the ``populate`` function. The actual injection of the transactions to the DUT will be done later, once the simulation starts.
 
-The following snippet shows a test case that tells the DUT to emit five fibonacci numbers and verifies the outputs:
+The transactions emitted from the output channels of the DUT are collected by the extractor inside the blob and populated into an internal queue. This queue can be accessed using the method ``extractor::get_queue()`` inside the virtual function ``check()``  and queried for correctness. Two macros ``SVUTEST_ASSERT(expr)`` and ``SVUTEST_ASSERT_EQ(expr_lhs, expr_rhs)`` are provided in ``svutest_defines.svh`` to help the user with the line numbers and a summary.
+
+Given that the injector and extractor objects are present inside the blob, the blob needs be accessed first. The test case has a member object ``m_blob`` of type ``if_blob`` that needs to be dynamically cast to the type of the test blob class before the members can be accessed. The cast may be done manually by
 ```systemverilog
-class fibonacci_utest_5 extends fibonacci_utest;
-    function new (
-        virtual svutest_test_ctrl_if.target vif_test_ctrl,
-        virtual svutest_dut_ctrl_if.driver vif_dut_ctrl,
-        virtual svutest_req_payload_rsp_if#(logic[7:0]).driver vif_in,
-        virtual svutest_req_payload_rsp_if#(logic[31:0]).target vif_out
-    );
-        super.new(vif_test_ctrl, vif_dut_ctrl, vif_in, vif_out, "5");
+fibonacci_utest_blob blob;
+$cast(blob, m_blob);
+```
+or using a cast helper class ``svutest_pkg::cast``
+```
+blob_type blob = cast#(blob_type)::get(m_blob);
+```
+or using a macro
+```systemverilog
+`SVUTEST_GET_BLOB(blob_type)
+```
+The following snippet shows a test case that tells the DUT to emit five fibonacci numbers and verifies the outputs:
+
+```systemverilog
+class fibonacci_utest_5 extends test_case;
+    function new (fibonacci_utest_blob blob);
+        super.new(blob, "fibonacci_utest_5");
     endfunction
     
     function void populate ();
-        m_in_injector.put(5);
+        fibonacci_utest_blob blob = `SVUTEST_GET_BLOB(fibonacci_utest_blob);
+        
+        blob.m_in_injector.put(5);
     endfunction
     
     function void check ();
-        logic [31:0] out_queue [$] = m_out_extractor.get_queue();
+        fibonacci_utest_blob blob = `SVUTEST_GET_BLOB(fibonacci_utest_blob);
+        logic [31:0] out_queue [$] = blob.m_out_extractor.get_queue();
         
         `SVUTEST_ASSERT_EQ(out_queue.size(), 5)
         
@@ -323,3 +338,11 @@ Evaluates ``expr`` and prints an error message if false, while incrementing the 
 ### SVUTEST_ASSERT_EQ(expr_expected, expr_actual)
 
 Comapres ``expr_expected`` against ``expr_actual`` while incrementing the number of pass counter or fail counter depending on evaluation outcome. An error is printed with the line number, expected and actual values if the evaluation fails.
+
+### SVUTEST_CAST(to_type, from_obj)
+
+A one-liner to perform dynamic cast of the object ``from_obj`` to the type ``to_type``
+
+### SVUTEST_GET_BLOB(to_type)
+
+One-liner to fetch the member blob of the current test case, convert it to type ``to_type`` and return the converted object. This must only be called from a method of ``test_case`` class

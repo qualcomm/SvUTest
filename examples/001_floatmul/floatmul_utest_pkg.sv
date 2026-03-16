@@ -7,8 +7,8 @@ package floatmul_utest_pkg;
     import svutest_pkg::*;
     import floatmul_pkg::*;
     
-    /// Base class for all test-cases of floatmul
-    virtual class floatmul_utest extends test_case;
+    /// Interface blob for all test-cases of floatmul
+    class floatmul_utest_blob extends if_blob;
         valid_data_ready_injector#(float32_t) m_a_injector;
         valid_data_ready_injector#(float32_t) m_b_injector;
         valid_data_ready_extractor#(float32_t) m_o_extractor;
@@ -18,10 +18,9 @@ package floatmul_utest_pkg;
             virtual svutest_dut_ctrl_if.driver vif_dut_ctrl,
             virtual svutest_req_payload_rsp_if#(float32_t).driver vif_a,
             virtual svutest_req_payload_rsp_if#(float32_t).driver vif_b,
-            virtual svutest_req_payload_rsp_if#(float32_t).target vif_o,
-            string test_case_name
+            virtual svutest_req_payload_rsp_if#(float32_t).target vif_o
         );
-            super.new(vif_test_ctrl, vif_dut_ctrl, $sformatf("fmul:%0s", test_case_name));
+            super.new(vif_test_ctrl, vif_dut_ctrl);
             
             m_a_injector = new(vif_a);
             m_b_injector = new(vif_b);
@@ -34,24 +33,22 @@ package floatmul_utest_pkg;
     endclass
     
     /// A = 0, B = 0
-    class floatmul_utest_0_0 extends floatmul_utest;
-        function new (
-            virtual svutest_test_ctrl_if.target vif_test_ctrl,
-            virtual svutest_dut_ctrl_if.driver vif_dut_ctrl,
-            virtual svutest_req_payload_rsp_if#(float32_t).driver vif_a,
-            virtual svutest_req_payload_rsp_if#(float32_t).driver vif_b,
-            virtual svutest_req_payload_rsp_if#(float32_t).target vif_o
-        );
-            super.new(vif_test_ctrl, vif_dut_ctrl, vif_a, vif_b, vif_o, "0_0");
+    class floatmul_utest_0_0 extends test_case;
+        function new (floatmul_utest_blob blob);
+            super.new(blob, "floatmul_utest_0_0");
         endfunction
         
         function void populate ();
-            m_a_injector.put('{ sign: 1'b0, exponent: '0, mantissa: '0 });
-            m_b_injector.put('{ sign: 1'b0, exponent: '0, mantissa: '0 });
+            floatmul_utest_blob blob;
+            $cast(blob, m_blob);
+            
+            blob.m_a_injector.put('{ sign: 1'b0, exponent: '0, mantissa: '0 });
+            blob.m_b_injector.put('{ sign: 1'b0, exponent: '0, mantissa: '0 });
         endfunction
         
         function void check ();
-            float32_t queue [$] = m_o_extractor.get_queue();
+            floatmul_utest_blob blob = cast#(floatmul_utest_blob)::get(m_blob);
+            float32_t queue [$] = blob.m_o_extractor.get_queue();
             
             `SVUTEST_ASSERT_EQ(queue.size(), 1)
             
@@ -64,41 +61,38 @@ package floatmul_utest_pkg;
     ///     (0, 0) => (0, 1) => (0, 2) =>
     ///     (1, 0) => (1, 1) => (1, 2) =>
     ///     (2, 0) => (2, 1) => (2, 2)
-    class floatmul_utest_012_012 extends floatmul_utest;
-        function new (
-            virtual svutest_test_ctrl_if.target vif_test_ctrl,
-            virtual svutest_dut_ctrl_if.driver vif_dut_ctrl,
-            virtual svutest_req_payload_rsp_if#(float32_t).driver vif_a,
-            virtual svutest_req_payload_rsp_if#(float32_t).driver vif_b,
-            virtual svutest_req_payload_rsp_if#(float32_t).target vif_o
-        );
-            super.new(vif_test_ctrl, vif_dut_ctrl, vif_a, vif_b, vif_o, "012_012");
+    class floatmul_utest_012_012 extends test_case;
+        function new (floatmul_utest_blob blob);
+            super.new(blob, "floatmul_utest_012_012");
         endfunction
         
         function void populate ();
-            m_a_injector.put('{ sign: 1'b0, exponent:  '0, mantissa: '0 });
-            m_a_injector.put('{ sign: 1'b0, exponent:  '0, mantissa: '0 });
-            m_a_injector.put('{ sign: 1'b0, exponent:  '0, mantissa: '0 });
-            m_a_injector.put('{ sign: 1'b0, exponent: 127, mantissa: '0 });
-            m_a_injector.put('{ sign: 1'b0, exponent: 127, mantissa: '0 });
-            m_a_injector.put('{ sign: 1'b0, exponent: 127, mantissa: '0 });
-            m_a_injector.put('{ sign: 1'b0, exponent: 128, mantissa: '0 });
-            m_a_injector.put('{ sign: 1'b0, exponent: 128, mantissa: '0 });
-            m_a_injector.put('{ sign: 1'b0, exponent: 128, mantissa: '0 });
+            floatmul_utest_blob blob = `SVUTEST_CAST(floatmul_utest_blob, m_blob);
             
-            m_b_injector.put('{ sign: 1'b0, exponent:  '0, mantissa: '0 });
-            m_b_injector.put('{ sign: 1'b0, exponent: 127, mantissa: '0 });
-            m_b_injector.put('{ sign: 1'b0, exponent: 128, mantissa: '0 });
-            m_b_injector.put('{ sign: 1'b0, exponent:  '0, mantissa: '0 });
-            m_b_injector.put('{ sign: 1'b0, exponent: 127, mantissa: '0 });
-            m_b_injector.put('{ sign: 1'b0, exponent: 128, mantissa: '0 });
-            m_b_injector.put('{ sign: 1'b0, exponent:  '0, mantissa: '0 });
-            m_b_injector.put('{ sign: 1'b0, exponent: 127, mantissa: '0 });
-            m_b_injector.put('{ sign: 1'b0, exponent: 128, mantissa: '0 });
+            blob.m_a_injector.put('{ sign: 1'b0, exponent:  '0, mantissa: '0 });
+            blob.m_a_injector.put('{ sign: 1'b0, exponent:  '0, mantissa: '0 });
+            blob.m_a_injector.put('{ sign: 1'b0, exponent:  '0, mantissa: '0 });
+            blob.m_a_injector.put('{ sign: 1'b0, exponent: 127, mantissa: '0 });
+            blob.m_a_injector.put('{ sign: 1'b0, exponent: 127, mantissa: '0 });
+            blob.m_a_injector.put('{ sign: 1'b0, exponent: 127, mantissa: '0 });
+            blob.m_a_injector.put('{ sign: 1'b0, exponent: 128, mantissa: '0 });
+            blob.m_a_injector.put('{ sign: 1'b0, exponent: 128, mantissa: '0 });
+            blob.m_a_injector.put('{ sign: 1'b0, exponent: 128, mantissa: '0 });
+            
+            blob.m_b_injector.put('{ sign: 1'b0, exponent:  '0, mantissa: '0 });
+            blob.m_b_injector.put('{ sign: 1'b0, exponent: 127, mantissa: '0 });
+            blob.m_b_injector.put('{ sign: 1'b0, exponent: 128, mantissa: '0 });
+            blob.m_b_injector.put('{ sign: 1'b0, exponent:  '0, mantissa: '0 });
+            blob.m_b_injector.put('{ sign: 1'b0, exponent: 127, mantissa: '0 });
+            blob.m_b_injector.put('{ sign: 1'b0, exponent: 128, mantissa: '0 });
+            blob.m_b_injector.put('{ sign: 1'b0, exponent:  '0, mantissa: '0 });
+            blob.m_b_injector.put('{ sign: 1'b0, exponent: 127, mantissa: '0 });
+            blob.m_b_injector.put('{ sign: 1'b0, exponent: 128, mantissa: '0 });
         endfunction
         
         function void check ();
-            float32_t queue [$] = m_o_extractor.get_queue();
+            floatmul_utest_blob blob = `SVUTEST_GET_BLOB(floatmul_utest_blob);
+            float32_t queue [$] = blob.m_o_extractor.get_queue();
             
             `SVUTEST_ASSERT_EQ(queue.size(), 9)
             

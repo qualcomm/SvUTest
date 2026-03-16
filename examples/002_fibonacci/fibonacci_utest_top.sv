@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause-Clear
 
 module fibonacci_utest_top
+    import fibonacci_utest_pkg::*;
 #(
     type T_test_case = bit
 )(
@@ -32,7 +33,7 @@ module fibonacci_utest_top
     // ---------------------------------------------------------------------- //
     
     initial begin
-        T_test_case test = new(tc, dc, in, out);
-        test.run();
+        fibonacci_utest_blob blob = new(tc, dc, in, out);
+        svutest_pkg::test_runner#(fibonacci_utest_blob, T_test_case)::run(blob);
     end
 endmodule

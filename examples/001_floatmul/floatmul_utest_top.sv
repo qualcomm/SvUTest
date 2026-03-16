@@ -5,6 +5,7 @@
 /// Test case class passed through T_test_case. No ports
 module floatmul_utest_top
     import floatmul_pkg::*;
+    import floatmul_utest_pkg::*;
 #(
     type T_test_case = bit
 )(
@@ -43,7 +44,8 @@ module floatmul_utest_top
     // ---------------------------------------------------------------------- //
     
     initial begin
-        T_test_case test = new(tc, dc, a, b, o);
+        floatmul_utest_blob blob = new(tc, dc, a, b, o);
+        T_test_case test = new(blob);
         test.run();
     end
 endmodule

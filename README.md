@@ -15,7 +15,7 @@ SvUTest is meant to help RTL designers ensure the basic sanity of small designs 
 
 ## Building a unit test
 
-### Design under test:
+### Design Under Test
 
 Let's say we need to test a module that multiplies two floating point numbers:
 
@@ -57,13 +57,14 @@ module floatmul
 endmodule
 ```
 
-### Test Top:
+### Test Top
 
-We start by creating a ``test_top`` module which has a single interface port of type ``svutest_test_ctrl_if.target`` and a single type parameter ``T_test_case``. It instantiates the DUT and calls the ``run()`` method of ``T_Test_case``:
+We start by creating a ``test_top`` module which has a single interface port of type ``svutest_test_ctrl_if.target`` and a single type parameter ``T_test_case``. It instantiates the DUT, creates an interface blob and calls the ``run()`` method of ``T_Test_case``:
 
 ```systemverilog
 module floatmul_test_top
     import floatmul_pkg::*;
+    import floatmul_utest_pkg::*;
 #(
     type T_test_case = bit              // Test case
 )(
@@ -79,7 +80,7 @@ module floatmul_test_top
     
     logic busy;
     
-    // Instantiate the
+    // Instantiate the DUT
     floatmul u_fmul (
         .clk        (dc.clk),
         .rst        (dc.rst),
@@ -102,20 +103,22 @@ module floatmul_test_top
     always_comb dc.done = ~(a.req | b.req | o.req | busy);
     
     initial begin
-        // Instantiate the test case, pass the test_ctrl and dut_ctrl ifs,
-        // along other inputs and outputs. And call run().
-        T_test_case test = new(tc, dc, a, b, o);    
+        // Instantiate the interface blob while passing to it the test_ctrl 
+        // and dut_ctrl ifs, along other inputs and output. Instantiate the
+        // test case and pass it the blob. Finally call run().
+        floatmul_utest_blob blob = new(tc, dc, a, b, o);
+        T_test_case test = new(blob);
         test.run();
     end
 endmodule
 ```
 
-### Test Case Base class
+### Interface Blob
 
-Once the test top is set up, we need to create a test case base class per dut, derived from svutest_pkg::test_case, that accepts the test_ctrl, dut_ctrl and other interfaces:
+Before the test top is set up, we need to create an interface blob class per dut, derived from ``svutest_pkg::if_blob``, that accepts and stores the test_ctrl, dut_ctrl and other interfaces:
 
 ```systemverilog
-class floatmul_utest extends svutest_pkg::test_case;
+class floatmul_utest_blob extends svutest_pkg::if_blob;
     valid_data_ready_injector#(float32_t) m_a_injector;     // Built-in injector for valid-ready protocol (input a)
     valid_data_ready_injector#(float32_t) m_b_injector;     // Injector for input b
     valid_data_ready_extractor#(float32_t) m_o_extractor;   // Extractor for output c
@@ -125,18 +128,17 @@ class floatmul_utest extends svutest_pkg::test_case;
         virtual svutest_dut_ctrl_if.driver vif_dut_ctrl,                // Dut Ctrl
         virtual svutest_req_payload_rsp_if#(float32_t).driver vif_a,    // a
         virtual svutest_req_payload_rsp_if#(float32_t).driver vif_b,    // b
-        virtual svutest_req_payload_rsp_if#(float32_t).target vif_o,    // c
-        string test_case_name                                           // Test name
+        virtual svutest_req_payload_rsp_if#(float32_t).target vif_o     // c
     );
-        // Pass test-ctrl, dut_ctrl and test_name to svutest_pkg::test_case::new()
-        super.new(vif_test_ctrl, vif_dut_ctrl, $sformatf("fmul:%0s", test_case_name));
+        // Pass test-ctrl and dut_ctrl svutest_pkg::if_blob::new()
+        super.new(vif_test_ctrl, vif_dut_ctrl);
         
         // Create injectors and extractors
         m_a_injector = new(vif_a);
         m_b_injector = new(vif_b);
         m_o_extractor = new(vif_o);
         
-        // And register them with the test case
+        // And register them with the blob
         this.add(m_a_injector);
         this.add(m_b_injector);
         this.add(m_o_extractor);
@@ -146,33 +148,34 @@ endclass
 
 ### Test Case
 
-The next step is to create a test case class per input-output pattern, derived from the base class:
+The next step is to create a test case class per input-output pattern, derived from ``svutest_pkg::test_case``:
 
 ```systemverilog
-class floatmul_utest_0_0 extends floatmul_utest;
-    function new (
-        virtual svutest_test_ctrl_if.target vif_test_ctrl,
-        virtual svutest_dut_ctrl_if.driver vif_dut_ctrl,
-        virtual svutest_req_payload_rsp_if#(float32_t).driver vif_a,
-        virtual svutest_req_payload_rsp_if#(float32_t).driver vif_b,
-        virtual svutest_req_payload_rsp_if#(float32_t).target vif_o
-    );
-        super.new(vif_test_ctrl, vif_dut_ctrl, vif_a, vif_b, vif_o, "0_0");
+class floatmul_utest_0_0 extends svutest_pkg::test_case;
+    function new (floatmul_utest_blob blob);
+        // Pass the blob and a test name to the base. Test name can be hard-wired here
+        super.new(blob, "floatmul_utest_0_0");
     endfunction
     
     // Override the populate() virtual function to set up the transcations
     // that will be injected per interface. This is a function that is
     // run once before actual simulation
     function void populate ();
-        m_a_injector.put('{ sign: 1'b0, exponent: '0, mantissa: '0 });
-        m_b_injector.put('{ sign: 1'b0, exponent: '0, mantissa: '0 });
+        // Access the interface blob and do a cast
+        floatmul_utest_blob blob;
+        $cast(blob, m_blob);
+        
+        blob.m_a_injector.put('{ sign: 1'b0, exponent: '0, mantissa: '0 });
+        blob.m_b_injector.put('{ sign: 1'b0, exponent: '0, mantissa: '0 });
     endfunction
     
     // Override the check() virtual function to check the number of
     // outputs emitted and the expectation of each output
     function void check ();
+        // A convenience macro to access the blob
+        floatmul_utest_blob blob = `SVUTEST_GET_BLOB(floatmul_utest_blob);
         // Get the extractor's internal queue
-        float32_t queue [$] = m_o_extractor.get_queue();
+        float32_t queue [$] = blob.m_o_extractor.get_queue();
         
         // Check the number of entries emitted from the output
         `SVUTEST_ASSERT_EQ(queue.size(), 1)
@@ -190,6 +193,7 @@ The last step is to create a top module that instantiates the test cases and run
 module regress_top;
     import svutest_pkg::*;
     import floatmul_utest_pkg::*;
+    import fibonacci_utest_pkg::*;
     
     // Create the test_ctrl interface
     svutest_test_ctrl_if i_floatmul_test2_0_0 ();
