@@ -10,9 +10,9 @@ class injector #(
     type T_payload,
     type T_vif
 );
-    typedef struct {
-        bit         req;
-        T_payload   req_payload;
+    typedef union tagged {
+        void        delay;
+        T_payload   payload;
     } T_queue_type;
     
     protected T_queue_type m_queue [$];
@@ -23,13 +23,10 @@ class injector #(
         m_vif = vif;
     endfunction
     
-    function void put (T_payload req_payload);
+    function void put (T_payload p);
         T_queue_type queue_entry;
         
-        queue_entry = '{
-            req:            1'b1,
-            req_payload:    req_payload
-        };
+        queue_entry = tagged payload (p);
         
         m_queue.push_back(queue_entry);
     endfunction
@@ -37,10 +34,7 @@ class injector #(
     function void put_delay ();
         T_queue_type queue_entry;
         
-        queue_entry = '{
-            req:            1'b0,
-            req_payload:    'x
-        };
+        queue_entry = tagged delay;
         
         m_queue.push_back(queue_entry);
     endfunction
@@ -68,8 +62,8 @@ class level_data_injector #(type T_payload)
             
             queue_entry = m_queue.pop_front();
             
-            if (queue_entry.req) begin
-                m_vif.req_payload <= queue_entry.req_payload;
+            if (queue_entry matches (tagged payload.p)) begin
+                m_vif.req_payload <= p;
                 
                 @(posedge m_vif.clk iff !m_vif.rst);
             end else begin
@@ -103,8 +97,8 @@ class pulse_data_injector #(type T_payload)
             
             queue_entry = m_queue.pop_front();
             
-            if (queue_entry.req) begin
-                m_vif.req_payload <= queue_entry.req_payload;
+            if (queue_entry matches (tagged payload.p)) begin
+                m_vif.req_payload <= p;
                 
                 @(posedge m_vif.clk iff !m_vif.rst);
             end else begin
@@ -141,9 +135,9 @@ class valid_data_injector #(type T_payload)
             
             queue_entry = m_queue.pop_front();
             
-            if (queue_entry.req) begin
+            if (queue_entry matches (tagged payload.p)) begin
                 m_vif.req <= 1'b1;
-                m_vif.req_payload <= queue_entry.req_payload;
+                m_vif.req_payload <= p;
                 
                 @(posedge m_vif.clk iff !m_vif.rst);
             end else begin
@@ -180,9 +174,9 @@ class valid_data_ready_injector #(type T_payload)
             
             queue_entry = m_queue.pop_front();
             
-            if (queue_entry.req) begin
+            if (queue_entry matches (tagged payload.p)) begin
                 m_vif.req <= 1'b1;
-                m_vif.req_payload <= queue_entry.req_payload;
+                m_vif.req_payload <= p;
                 
                 @(posedge m_vif.clk iff (!m_vif.rst && m_vif.rsp));
             end else begin
@@ -215,7 +209,7 @@ class credit_write_injector #(type T_payload)
     
     task monitor_credit_release ();
         forever begin
-            @(posedge clk iff (!rst && m_vif.rsp));
+            @(posedge m_vif.clk iff (!m_vif.rst && m_vif.rsp));
             
             m_credit_count <= m_credit_count + 1;
         end
@@ -228,20 +222,22 @@ class credit_write_injector #(type T_payload)
         
         this.clear();
         
-        while (m_queue.size() != 0) begin
+        forever begin
             T_queue_type queue_entry;
             
             wait (m_queue.size() != 0);
             
             queue_entry = m_queue.pop_front();
             
-            if (queue_entry.req) begin
+            if (queue_entry matches (tagged payload.p)) begin
                 wait (m_credit_count != 0);
                 
                 m_vif.req <= 1'b1;
-                m_vif.req_payload <= queue_entry.req_payload;
+                m_vif.req_payload <= p;
                 
                 @(posedge m_vif.clk iff !m_vif.rst);
+                
+                m_credit_count--;
             end else begin
                 m_vif.req <= 1'b0;
                 m_vif.req_payload <= 'x;
