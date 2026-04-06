@@ -165,3 +165,46 @@ interface svutest_req_payload_rsp_if
         input  rsp
     );
 endinterface
+
+/// Request-payload-response-payload interface
+interface svutest_req_payload_rsp_payload_if
+#(
+    type T_req_payload = logic,
+    type T_rsp_payload = logic
+)(
+    input logic clk,
+    input logic rst
+);
+    logic           req;
+    T_req_payload   req_payload;
+    
+    logic           rsp;
+    T_rsp_payload   rsp_payload;
+    
+    modport driver (
+        input  clk,
+        input  rst,
+        output req,
+        output req_payload,
+        input  rsp,
+        input  rsp_payload
+    );
+    
+    modport target (
+        input  clk,
+        input  rst,
+        input  req,
+        input  req_payload,
+        output rsp,
+        output rsp_payload
+    );
+    
+    modport snoop (
+        input  clk,
+        input  rst,
+        input  req,
+        input  req_payload,
+        input  rsp,
+        input  rsp_payload
+    );
+endinterface
