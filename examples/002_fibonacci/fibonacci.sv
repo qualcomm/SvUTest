@@ -2,6 +2,17 @@
 // SPDX-License-Identifier: BSD-3-Clause-Clear
 
 /// Generates the first N fibonacci numbers
+/// Input: (in_valid, in_data, in_ready): Valid-Data-Ready handshake
+///     The input shall indicate the number of elements in the output sequence.
+///     The valid and data shall remain asserted until the ready is asserted.
+///     Ready is asserted when the last entry in the sequence is emitted into
+///     the output
+/// Output: (out_valid, out_data, out_ready): Valid-Data-Ready handshake
+///     Output valid and data start driving in the same clock as the input
+///     valid and data. Output shall drive the same number of transactions as
+///     mentioned in the in_data field. If in data is zero, no transactions
+///     shall be driven to the output and the input ready be asserted to pop
+///     the input
 module fibonacci
 (
     input  logic        clk,

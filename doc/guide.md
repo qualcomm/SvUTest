@@ -310,16 +310,16 @@ credit_write_inj.put(2);
 
 An extractor conencts to the output of a DUT and drives responses as well as captures the transctions and stores them internally. ``svutest_pkg::extractor`` is the base class from which all extractors are derived. This class provides two methods:
 
-1. ``put_rsp()``: Let's the user supply a response on specific interfaces. This is typically used to add delays on ``svutest_req_payload_rsp_if`` by driving ``0`` on ``rsp``.
+1. ``put()``: Let's the user supply a response on specific interfaces. This is typically used to add delays on ``svutest_req_payload_rsp_if`` by driving ``0`` on ``rsp``.
 1. ``get_queue()``: Returns the extractor's internal queue that holds the transactions emitted from the DUT
 
 ### valid_data_extractor
 
-``valid_data_extractor`` captures and stores transcations emitted by the DUT on a ``svutest_req_payload_if`` interface, assuming valid-data protocol. Calling ``put_rsp`` on this extractor has no effect.
+``valid_data_extractor`` captures and stores transcations emitted by the DUT on a ``svutest_req_payload_if`` interface, assuming valid-data protocol. Calling ``put`` on this extractor has no effect.
 
 ### valid_data_ready_extractor
 
-``valid_data_ready_extractor`` captures and stores transcations emitted by the DUT on a ``svutest_req_payload_rsp_if`` interface, assuming valid-data-ready protocol. The ``rsp`` signal is internally driven to 1 at the start of simluation to allow all transactions from the DUT to drain into the extractor's queue without delay. Each ``put_rsp(value)`` has the effect of delaying the transaction by one clock if ``value`` is zero and has no effect if ``value`` is 1.
+``valid_data_ready_extractor`` captures and stores transcations emitted by the DUT on a ``svutest_req_payload_rsp_if`` interface, assuming valid-data-ready protocol. The ``rsp`` signal is internally driven to 1 at the start of simluation to allow all transactions from the DUT to drain into the extractor's queue without delay. Each ``put(value)`` has the effect of delaying the transaction by one clock if ``value`` is zero and has no effect if ``value`` is 1.
 
 ## Macros
 

@@ -1,11 +1,7 @@
 // Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 // SPDX-License-Identifier: BSD-3-Clause-Clear
 
-`ifndef SVUTEST_TEST_CASE_SVH
-`define SVUTEST_TEST_CASE_SVH
-
-`include "svutest_core.svh"
-`include "svutest_if_blob.svh"
+`ifdef SVUTEST_PKG
 
 /// Test case base class
 /// All test cases must derive from this class
@@ -17,8 +13,6 @@ virtual class test_case;
     
     int unsigned m_pass_count;
     int unsigned m_fail_count;
-    
-    local bit m_clk_gen;
     
     function new (
         if_blob blob,
@@ -158,7 +152,6 @@ virtual class test_case;
         process protocol_pid [] = new [m_blob.m_protocol_queue.size()];
         process clk_pid = null;
         process rst_pid = null;
-        process exit_pid = null;
         process timeout_pid = null;
         
         bit finished;

@@ -1,12 +1,7 @@
 // Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 // SPDX-License-Identifier: BSD-3-Clause-Clear
 
-`ifndef SVUTEST_TESTLIST_SVH
-`define SVUTEST_TESTLIST_SVH
-
-`include "svutest_injector.svh"
-`include "svutest_extractor.svh"
-`include "svutest_test.svh"
+`ifdef SVUTEST_PKG
 
 class test_list;
     local virtual svutest_test_ctrl_if.driver m_test_ctrl_queue [$];
