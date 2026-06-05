@@ -1,14 +1,16 @@
 # Introduction
 
-Large digital designs can have hundreds of blocks organized into clusters, with verification done typically done at block, cluster and top levels, generally using UVM. A single block can itself be quite large, consisting of anywhere between a handful to a hundred modules. Testing these lower level modules is sometimes left to the block-level (or higher) verification environment, which results in a longer turnaround. Building UVM testbenches for each lower-level module is generally not practical either. While not impossible, this approach has issue that a UVM testbench can only run one test at a time and that there's no inbuilt mechanism to consolidate the results of multiple runs.
+Large digital designs can have hundreds of blocks organized into clusters, with verification typically performed at block, cluster and top levels, generally using UVM. A single block can itself be quite large, consisting of anywhere between a handful to a hundred modules. Testing these lower level modules is sometimes left to the block-level (or higher) verification environment, which results in a longer turnaround.
+
+Building UVM testbenches for each lower-level module is generally not practical either. While not impossible, this approach has the issue that a UVM testbench can only run one test at a time and that there's no inbuilt mechanism to consolidate the results of multiple runs.
 
 SvUTest is a framework that helps designers write sanity checks on their blocks with minimal overhead. With support for concurrent regressions and inbuilt consolidation of results, this framework enables faster design sign-off.
 
-SvUTest is meant to be used by RTL design engineers to ensure basic sanity of small designs across a known set of input patterns. This framework is not meant to be a replacement for UVM and is only recommended for small System Verilog modules with a handful of input/output interfaces whose output can be predicted for a known set of inputs. UVM would still be the go-to solution for large designs with complex stimuli.
+SvUTest is meant to be used by RTL design engineers to ensure basic sanity of small designs by verifying output transactions against a known set of input patterns. This framework is not meant to be a replacement for UVM and is only recommended for small SystemVerilog modules with a handful of input/output interfaces whose output can be predicted for a known set of inputs. UVM would still be the go-to solution for large designs with complex stimuli.
 
 # Deep dive into a regression
 
-### Design under test
+## Design under test
 
 Let's look at the fibonacci sequence generator module in [examples/002_fibonacci/fibonacci.sv](../examples/002_fibonacci/fibonacci.sv):
 
@@ -28,13 +30,11 @@ module fibonacci
 );
 ```
 
-This module produces ``in_data`` number of output transcations where each transcation is a number in the Fibonacci sequence, starting from 0, for each input transaction:
+This module has an input interface and an output interface, both obeying the valid-data-ready protocol. The module produces `in_data` output transactions where each value of `out_data` is a number in the Fibonacci sequence, starting from 0:
 
 ![fibonacci_wave.svg](fibonacci_wave.svg)
 
-It has two valid-ready-data interfaces, one for input and one for output, in addition to clock and reset.
-
-### Test Top
+## Test top
 
 Test top is a wrapper around the DUT and needs to be built once per DUT. The test top for the fibonacci module looks thus:
 
@@ -78,15 +78,15 @@ module fibonacci_utest_top
 endmodule
 ```
 
-The test top needs to accept a compile time parameter ``T_test_case`` which describes a test case that runs on the DUT and an interface port of type ``svutest_test_ctrl_if.target`` which controls the simulation of the DUT.
+The test top needs to accept a compile time parameter `T_test_case` which describes a test case that runs on the DUT and an interface port of type `svutest_test_ctrl_if.target` which controls the simulation of the DUT.
 
-The test top further instantiates all the SV interfaces that connect to the DUT, including clock and reset. Clock and reset are controlled by a built-in interface called ``svutest_dut_ctrl_if``. ``svutest_dut_ctrl_if`` also has an signal called ``done`` which the test top should drive to logic high to indicate the DUT is done processing the workload. ``svutest_req_payload_rsp_if`` is a built-in interface that supports a request-response handshake with a parameterizable payload for the request.
+The test top further instantiates all the SV interfaces that connect to the DUT, including clock and reset. Clock and reset are controlled by a built-in interface called `svutest_dut_ctrl_if`. `svutest_dut_ctrl_if` also has a signal called `done` which the test top should drive to logic high to indicate the DUT is done processing the workload. `svutest_req_payload_rsp_if` is a built-in interface that supports a request-response handshake with a parameterizable payload for the request.
 
-The test top needs to create an instance of an interface blob class inside an ``initial`` block. The constructor for the interface blob class needs to accept the ``svutest_test_ctrl_if``, ``svutest_dut_ctrl_if`` and other interfaces. ``T_test_case`` needs to be instantiated afterward, and must accept the blob as an argument. As a last step, the ``run()`` method must be called on the ``T_test_case`` instance.
+The test top needs to create an instance of an interface blob class inside an `initial` block. The constructor for the interface blob class needs to accept the `svutest_test_ctrl_if`, `svutest_dut_ctrl_if` and other interfaces. `T_test_case` needs to be instantiated afterward and must accept the blob as an argument. As a last step, the `run()` method must be called on the `T_test_case` instance.
 
-### Interface Blob class
+## Interface blob class
 
-An interface blob class that holds the test_ctrl dut_ctrl and other interfaces needs to be created before the test top can be built. This class must be derived from ``svutest_pkg::if_blob``. The constructor of this class must pass the test_ctrl and dut_ctrl interfaces to the if_blob base. The example below creates a base class called ``fibonacci_utest``:
+An interface blob is a class that acts as a wrapper around the test_ctrl, dut_ctrl and other interfaces that connect to the DUT. This blob needs to be created once per DUT, inside the test top. This class must be derived from `svutest_pkg::if_blob`. The constructor of this class must accept all interfaces, and pass test_ctrl and dut_ctrl interfaces to if_blob base class. The example below creates a blob called `fibonacci_utest_blob`:
 
 ```systemverilog
 virtual class fibonacci_utest_blob extends if_blob;
@@ -110,32 +110,30 @@ virtual class fibonacci_utest_blob extends if_blob;
 endclass
 ```
 
-An injector or an extractor needs to be created per interface, depending on the direction of the transaction. The example above creates one injector and one extractor inside the class. The constructor of ``fibonacci_utest_blob`` must attach each injector/extractor to the test case by calling the ``add()`` method of ``svutest_pkg::if_blob``.
+An injector or an extractor needs to be created per interface, depending on the direction of the transaction. The example above creates one injector and one extractor inside the blob. The constructor of `fibonacci_utest_blob` must attach each injector/extractor to the blob by calling the `add()` method of `svutest_pkg::if_blob`.
 
-The interface blob is built once per DUT.
+## Test case classes
 
-### Test case classes
+Once the interface blob is built, test case classes that drive the input interfaces and evaluate the output transactions need to be created by deriving from `svutest_pkg::test_case`, per test scenario. `svutest_pkg::test_case` class drives the clock and reset to the DUT while monitoring the `done` signal, in addition to providing hooks to manage the input and output interfaces of the DUT. The constructor of `svutest_pkg::test_case` accepts the interface blob and a test name as arguments.
 
-Once the interface blob is built, a test case classes that drives the input interfaces and evaluates the output transactions needs to be created by deriving from ``svutest_pkg::test_case``, per test scenario. ``svutest_pkg::test_case`` class drives the clock and reset to the DUT while monitoring the ``done`` in addition to providing hooks to manage the input and output interfaces of the DUT. The constructor of ``svutest_pkg::test_case`` accepts the interace blob and a test name as arguments.
+The user needs to override two virtual functions `test_case::populate()` and `test_case::check()` per test case. `populate()` is used to supply the input data for all the injectors inside the blob. The injector class provides a function `put()` to push a transaction into its internal queue. Any number of `put()` calls may be made from the `populate` function. The actual injection of the transactions to the DUT will be done later, once the simulation starts.
 
-The user needs to override two virtual functions ``test_case::populate()`` and ``test_case::check()`` per test case. ``populate()`` is used to populate the input data for all the injectors inside the blob. The injector class provides a function ``put()`` to push a transaction into its internal queue. Any number of ``put()`` calls may be made from the ``populate`` function. The actual injection of the transactions to the DUT will be done later, once the simulation starts.
+The transactions emitted from the output channels of the DUT are collected by the extractor inside the blob and populated into an internal queue. This queue can be accessed using the method `extractor::get_queue()` inside the virtual function `check()`  and queried for correctness. Multiple macros `SVUTEST_ASSERT(expr)` and `SVUTEST_ASSERT_*(expr_lhs, expr_rhs)` are provided in `svutest_defines.svh` to report failures with line numbers and print a pass/fail summary.
 
-The transactions emitted from the output channels of the DUT are collected by the extractor inside the blob and populated into an internal queue. This queue can be accessed using the method ``extractor::get_queue()`` inside the virtual function ``check()``  and queried for correctness. Two macros ``SVUTEST_ASSERT(expr)`` and ``SVUTEST_ASSERT_EQ(expr_lhs, expr_rhs)`` are provided in ``svutest_defines.svh`` to help the user with the line numbers and a summary.
-
-Given that the injector and extractor objects are present inside the blob, the blob needs be accessed first. The test case has a member object ``m_blob`` of type ``if_blob`` that needs to be dynamically cast to the type of the test blob class before the members can be accessed. The cast may be done manually by
+Given that the injector and extractor objects are present inside the blob, the blob needs be accessed first. The test case has a member object `m_blob` of type `if_blob` that needs to be dynamically cast to the type of the test blob class before the members can be accessed. The cast may be done manually by
 ```systemverilog
 fibonacci_utest_blob blob;
 $cast(blob, m_blob);
 ```
-or using a cast helper class ``svutest_pkg::cast``
-```
+or using a cast helper class `svutest_pkg::cast`
+```systemverilog
 blob_type blob = cast#(blob_type)::get(m_blob);
 ```
 or using a macro
 ```systemverilog
-`SVUTEST_GET_BLOB(blob_type)
+blob_type blob = `SVUTEST_GET_BLOB(blob_type)
 ```
-The following snippet shows a test case that tells the DUT to emit five fibonacci numbers and verifies the outputs:
+The following snippet shows a test case that verifies the outputs after telling the DUT to emit five fibonacci numbers:
 
 ```systemverilog
 class fibonacci_utest_5 extends test_case;
@@ -166,14 +164,14 @@ endclass
 
 Any number of test cases can be specified for a DUT.
 
-### Regression top module
+## Regression top module
 
 Once the test top and test cases are set up, we need to populate a top module where we
-1. Create an instance of ``svutest_test_ctrl_if``
-1. Create an instance of test top for each test scenario, while passing the test case in the parameter list, and the instance of ``svutest_test_ctrl_if`` created above as a port
-1. A macro called ``SVUTEST`` is provided that performs both the above operations in one line
-1. Create a instance of ``test_list`` in an ``initial`` block and add to it all the ``svutest_test_ctrl_if`` instances that we created in step 1
-1. Call the ``run()`` method on the test list
+1. Create an instance of `svutest_test_ctrl_if`
+1. Create an instance of test top for each test scenario, while passing the test case in the parameter list, and the instance of `svutest_test_ctrl_if` created above as a port
+1. A macro called `SVUTEST` is provided that performs both the above operations in one line
+1. Create a instance of `test_list` in an `initial` block and add to it all the `svutest_test_ctrl_if` instances that we created in step 1
+1. Call the `run()` method on the test list
 
 Shown below is a sample regression top for two test cases:
 ```systemverilog
@@ -188,6 +186,12 @@ module regress_top;
     initial begin
         test_list list = new();
         
+        // Replace with your tool's wave-dumping commands
+        if ($test$plusargs("wave")) begin
+            $dumpfile("sim.vcd");
+            $dumpvars(0, regress_top);
+        end
+        
         list.add(i_fibonacci_utest_3);
         list.add(i_fibonacci_utest_5);
         
@@ -198,17 +202,17 @@ endmodule
 
 For a complete regression top module, please see [examples/regress_top.sv](../examples/regress_top.sv)
 
-### Test list
+## Test list
 
-The class ``svutest_pkg::test_list`` provides an ``add()`` method to add a test case to the list of tests that are run. ``add()`` takes the an instance of ``svutest_test_ctrl_if`` as the argument.
+The class `svutest_pkg::test_list` provides an `add()` method to add a test case to the list of tests that are run. `add()` takes an instance of `svutest_test_ctrl_if` as the argument.
 
-The method ``append()`` allows a test list to be merged with another one, creating a larger list. This gives the user finer control over the list of tests at run time.
+The method `append()` allows a test list to be merged with another one, creating a larger list. This gives the user finer control over the list of tests at run time.
 
-The ``test_list::run()`` method runs all instantiated test cases, in no specific order, and prints a summary on the console. The summary can be printed in color by passing +svutest_color to the simulation environment:
+The `test_list::run()` method runs all instantiated test cases, in no specific order, and prints a summary on the console. The summary can be printed in color by passing `+svutest_color` to the simulation environment:
 ```
-        8000 | fibonacci:3> COMPLETE. Assertions: 4/4 [PASS]
-       10000 | fibonacci:5> COMPLETE. Assertions: 6/6 [PASS]
-       10000 | Status: PASS | Total: 1, Unresponsive: 0, Timeout: 0, Unchecked: 0, Fail: 0, Pass: 2
+        8000 | fibonacci_utest_3> COMPLETE. Assertions: 4/4 [PASS]
+       10000 | fibonacci_utest_5> COMPLETE. Assertions: 6/6 [PASS]
+       10000 | Status: PASS | Total: 2, Unresponsive: 0, Timeout: 0, Unchecked: 0, Fail: 0, Pass: 2
 ```
 
 Any number of test lists may be created, based on compile time or run time conditions.
@@ -220,34 +224,34 @@ Any number of test lists may be created, based on compile time or run time condi
 SvUTest provides a list of interfaces that the user can purpose for various protocols:
 
 ### svutest_test_ctrl_if
-This interface is used by the simulation engine to control individual tests in a regression. The user needs to instantiate this once per test case in the regress top either manually or using the macro SVUTEST, however, no assumption should be made about its internals
+This interface is used by the simulation engine to control individual tests in a regression. The user needs to instantiate this once per test case in the regress top either manually or using the macro SVUTEST. No assumption should be made about its internals.
 
 ### svutest_dut_ctrl_if
-``svutest_dut_ctrl_if`` is used to drive the clock and reset from a test case tot he DUT. The ``done`` signal on this interface must be driven from the test top to indicate the workload has drained from the DUT and the test is done.
+`svutest_dut_ctrl_if` is used to drive the clock and reset from a test case to the DUT. The `done` signal on this interface must be driven from the test top to indicate the workload has drained from the DUT and the test is done.
 
 ### svutest_payload_if
 An interface with a single parameterized payload
 
 ### svutest_req_payload_if
-An interface with a single-bit ``req`` signal and a parameterized ``req_payload``
+An interface with a single-bit `req` signal and a parameterized `req_payload`
 
 ### svutest_req_payload_rsp_if
-Contains a single bit ``req``, a parameterized ``req_payload`` and a single-bit ``rsp``. This interface is generally used to carry the valid-data-ready protocol.
+Contains a single bit `req`, a parameterized `req_payload` and a single-bit `rsp`. This interface is generally used to carry the valid-data-ready protocol.
 
 ## Injectors and extractors
 
 ### injector
 
-An injector connects to the input of a DUT and drives transactions. Injectors are derived from ``svutest_pkg::injector``. This class provides two methods:
+An injector connects to the input of a DUT and drives transactions. Injectors are derived from `svutest_pkg::injector`. This class provides two methods:
 
-1. ``put(value)``: Drives the specified value on an interface
-1. ``put_delay()``: Drives a default or empty value on an interface for a single clock cycle
+1. `put(value)`: Drives the specified value on an interface
+1. `put_delay()`: Drives a default or empty value on an interface for a single clock cycle
 
-The user may derive classes from ``injector`` to drive custom protocols to a DUT.
+The user may derive classes from `injector` to drive custom protocols to a DUT.
 
 ### level_data_injector
 
-The ``level_data_injector`` drives multiple values on a ``svutest_payload_if``, with each value lasting a clock cycle, while the last value sticks. The following code snippet produces the subsequent transactions on a ``svutest_payload_if``:
+The `level_data_injector` drives multiple values on a `svutest_payload_if`, with each value lasting a clock cycle, while the last value sticks. The following code snippet produces the subsequent transactions on a `svutest_payload_if`:
 
 ```systemverilog
 level_inj.put(5);
@@ -259,7 +263,7 @@ level_inj.put(2);
 
 ### pulse_data_injector
 
-The ``pulse_data_injector`` drives multiple values on a ``svutest_payload_if``, with each value lasting a clock cycle, while the interface is driven to the default value (0) after the last drive. The following code snippet shows how a pulse injector drives values:
+The `pulse_data_injector` drives multiple values on a `svutest_payload_if`, with each value lasting a clock cycle, while the interface is driven to the default value (0) after the last drive. The following code snippet shows how a pulse injector drives values:
 
 ```systemverilog
 pulse_inj.put(5);
@@ -271,7 +275,7 @@ pulse_inj.put(2);
 
 ### valid_data_injector
 
-The ``valid_data_injector`` drives multiple values on a ``svutest_req_payload_if``, with each value lasting a clock cycle while ``req`` being high. The payload is reset to x after each drive:
+The `valid_data_injector` drives multiple values on a `svutest_req_payload_if`, with each value lasting a clock cycle while `req` being high. The payload is reset to x after each drive:
 
 ```systemverilog
 valid_data_inj.put(5);
@@ -283,7 +287,7 @@ valid_data_inj.put(2);
 
 ### valid_data_ready_injector
 
-The ``valid_data_ready_injector`` drives values on a ``svutest_req_payload_rsp_if``. On each drive, ``req`` is driven high, while ``req_payload`` is driven the value specified, and both are maintianed until the ``rsp`` is driven high by the DUT. ``req_payload`` is driven x in the absence of a valid drive:
+The `valid_data_ready_injector` drives values on a `svutest_req_payload_rsp_if`. On each drive, `req` is driven high, while `req_payload` is driven the value specified, and both are maintained until the `rsp` is driven high by the DUT. `req_payload` is driven x in the absence of a valid drive:
 
 ```systemverilog
 valid_data_ready_inj.put(5);
@@ -295,7 +299,7 @@ valid_data_ready_inj.put(2);
 
 ### credit_write_injector
 
-``credit_write_injector`` drives values on a ``svutest_req_payload_rsp_if`` by setting ``req`` high for one cycle while driving ``req_payload`` to the specified value. This class has an internal counter that keeps track of the number of pulses received on ``rsp`` (credits) and a drive happens only when this counter is non-zero. This counter is incremented whenever a pulse is received on ``rsp`` and decremented on each drive. ``req_payload`` is driven x in the absence of a ``req``. Initial value of the internal counter can be specified in the constructor to control how many transactions can be sent out before the target sends the first set of credits:
+`credit_write_injector` drives values on a `svutest_req_payload_rsp_if` by setting `req` high for one cycle while driving `req_payload` to the specified value. This class has an internal counter that keeps track of the number of pulses received on `rsp` (credits) and a drive happens only when this counter is non-zero. This counter is incremented whenever a pulse is received on `rsp` and decremented on each drive. `req_payload` is driven x in the absence of a `req`. The initial value of the internal counter can be specified in the constructor to control how many transactions can be sent out before the target sends the first set of credits:
 
 ```systemverilog
 credit_write_inj = new(vif, 0); // No initial credits
@@ -308,41 +312,61 @@ credit_write_inj.put(2);
 
 ### extractor
 
-An extractor conencts to the output of a DUT and drives responses as well as captures the transctions and stores them internally. ``svutest_pkg::extractor`` is the base class from which all extractors are derived. This class provides two methods:
+An extractor connects to the output of a DUT and drives responses as well as captures the transactions and stores them internally. `svutest_pkg::extractor` is the base class from which all extractors are derived. This class provides two methods:
 
-1. ``put()``: Let's the user supply a response on specific interfaces. This is typically used to add delays on ``svutest_req_payload_rsp_if`` by driving ``0`` on ``rsp``.
-1. ``get_queue()``: Returns the extractor's internal queue that holds the transactions emitted from the DUT
+1. `put()`: Lets the user supply a response on specific interfaces. This is typically used to add delays on `svutest_req_payload_rsp_if` by driving `0` on `rsp`.
+1. `get_queue()`: Returns the extractor's internal queue that holds the transactions emitted from the DUT
 
 ### valid_data_extractor
 
-``valid_data_extractor`` captures and stores transcations emitted by the DUT on a ``svutest_req_payload_if`` interface, assuming valid-data protocol. Calling ``put`` on this extractor has no effect.
+`valid_data_extractor` captures and stores transactions emitted by the DUT on a `svutest_req_payload_if` interface, assuming valid-data protocol. Calling `put` on this extractor has no effect.
 
 ### valid_data_ready_extractor
 
-``valid_data_ready_extractor`` captures and stores transcations emitted by the DUT on a ``svutest_req_payload_rsp_if`` interface, assuming valid-data-ready protocol. The ``rsp`` signal is internally driven to 1 at the start of simluation to allow all transactions from the DUT to drain into the extractor's queue without delay. Each ``put(value)`` has the effect of delaying the transaction by one clock if ``value`` is zero and has no effect if ``value`` is 1.
+`valid_data_ready_extractor` captures and stores transactions emitted by the DUT on a `svutest_req_payload_rsp_if` interface, assuming valid-data-ready protocol. The `rsp` signal is internally driven to 1 at the start of the simulation to allow all transactions from the DUT to drain into the extractor's queue without delay. Each `put(value)` has the effect of delaying the transaction by one clock if `value` is zero and has no effect if `value` is 1.
 
 ## Macros
 
 ### SVUTEST(test_top, test_case)
 
-Creates an instance of ``svutest_test_ctrl_if``, with the name ``i_test_case``. Creates an instance of ``test_top`` while passing ``test_case`` as the first argument and passing ``i_test_case`` as the only port.
+Creates an instance of `svutest_test_ctrl_if` with the name `i_test_case`, and an instance of `test_top` with `test_case` as the first argument and `i_test_case` as the only port.
 
 ### SVUTEST_PARAM(test_top, test_case, param)
 
-Creates an instance of ``svutest_test_ctrl_if``, with the name ``i_test_case_param``. Creates an instance of ``test_top`` while passing ``test_case`` as the first argument, ``param`` as the second argument and passing ``i_test_case`` as the only port. ``test_top`` needs ensure that two arguments exist in the parameter list.
+Creates an instance of `svutest_test_ctrl_if`, with the name `i_test_case_param`, and an instance of `test_top` with `test_case` as the first argument, `param` as the second argument and `i_test_case` as the only port. `test_top` needs to ensure that two arguments exist in the parameter list.
 
 ### SVUTEST_ASSERT(expr)
 
-Evaluates ``expr`` and prints an error message if false, while incrementing the number of failures for the given test case. Increments a pass counter is ``expr`` evaluates to true instead. The number of passes and fails is used while printing out the test summary.
+Evaluates `expr` and prints an error message if false, while incrementing a fail counter for the given test case. Increments a pass counter if `expr` evaluates to true instead. The number of passes and fails is printed out with the test summary.
 
-### SVUTEST_ASSERT_EQ(expr_expected, expr_actual)
+### SVUTEST_ASSERT_EQ(expr_left, expr_right)
 
-Comapres ``expr_expected`` against ``expr_actual`` while incrementing the number of pass counter or fail counter depending on evaluation outcome. An error is printed with the line number, expected and actual values if the evaluation fails.
+Checks if `expr_left` is equal to `expr_right` while incrementing the pass counter or fail counter depending on evaluation outcome. An error is printed with the line number, left and right values if the evaluation fails.
+
+### SVUTEST_ASSERT_NE(expr_left, expr_right)
+
+Checks if `expr_left` is not equal to `expr_right` while incrementing the pass counter or fail counter depending on evaluation outcome. An error is printed with the line number, left and right values if the evaluation fails.
+
+### SVUTEST_ASSERT_LT(expr_left, expr_right)
+
+Checks if `expr_left` is less than `expr_right` while incrementing the pass counter or fail counter depending on evaluation outcome. An error is printed with the line number, left and right values if the evaluation fails.
+
+### SVUTEST_ASSERT_GT(expr_left, expr_right)
+
+Checks if `expr_left` is greater than `expr_right` while incrementing the pass counter or fail counter depending on evaluation outcome. An error is printed with the line number, left and right values if the evaluation fails.
+
+### SVUTEST_ASSERT_LE(expr_left, expr_right)
+
+Checks if `expr_left` is less than or equal to `expr_right` while incrementing the pass counter or fail counter depending on evaluation outcome. An error is printed with the line number, left and right values if the evaluation fails.
+
+### SVUTEST_ASSERT_GE(expr_left, expr_right)
+
+Checks if `expr_left` is greater than or equal to `expr_right` while incrementing the pass counter or fail counter depending on evaluation outcome. An error is printed with the line number, left and right values if the evaluation fails.
 
 ### SVUTEST_CAST(to_type, from_obj)
 
-A one-liner to perform dynamic cast of the object ``from_obj`` to the type ``to_type``
+A one-liner to perform dynamic cast of the object `from_obj` to the type `to_type`
 
 ### SVUTEST_GET_BLOB(to_type)
 
-One-liner to fetch the member blob of the current test case, convert it to type ``to_type`` and return the converted object. This must only be called from a method of ``test_case`` class
+One-liner to fetch the member blob of the current test case, convert it to type `to_type` and return the converted object. This must only be called from a method of `test_case` class

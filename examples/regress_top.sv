@@ -9,7 +9,7 @@ module regress_top;
     import fibonacci_utest_pkg::*;
     
     svutest_test_ctrl_if i_floatmul_utest_0_0 ();
-    floatmul_utest_top#(floatmul_utest_0_0) u_floatmul_utest2_0_0 (i_floatmul_utest_0_0);
+    floatmul_utest_top#(floatmul_utest_0_0) u_floatmul_utest_0_0 (i_floatmul_utest_0_0);
     `SVUTEST(floatmul_utest_top, floatmul_utest_012_012)
     
     `SVUTEST(fibonacci_utest_top, fibonacci_utest_0)

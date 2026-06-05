@@ -1,21 +1,39 @@
-# SvUTest: A Unit Testing Framework in System Verilog
+# SvUTest: A Unit Testing Framework in SystemVerilog
 
-System Verilog Unit Testing Framework (SvUTest) is an open source framework for performing rapid sanity testing of lightweight hardware modules in System Verilog. This project is inspired by [CppUTest](https://cpputest.github.io/), [Google Test](https://google.github.io/googletest) and UVM.
+SystemVerilog Unit Testing Framework (SvUTest) is an open source framework for performing rapid sanity testing of lightweight hardware modules in SystemVerilog. This project is inspired by [CppUTest](https://cpputest.github.io/), [Google Test](https://google.github.io/googletest) and UVM.
 
-## Features
+SvUTest enables rapid test development with inbuilt support for interface protocols like valid-ready and credit-data, in addition to concurrent regressions and consolidation of regression status. The framework is meant to help RTL designers ensure the basic sanity of small designs whose outputs can be predicted for a given set of inputs. It's not a replacement for UVM based verification.
 
-* Rapid test case development
-* Concurrent regressions
-* Consolidation of regression status
-* Inbuilt support for interface protocols like valid-ready and credit-data
+## Branches
 
-## Target Audience
+main: Primary development branch
 
-SvUTest is meant to help RTL designers ensure the basic sanity of small designs whose outputs can be predicted for a given set of inputs. This is not a replacement for UVM based tests.
+## Requirements
 
-## Building a unit test
+Installing and compiling SvUTest requires:
+* Linux
+* Git
+* Make
+* A SystemVerilog-compatible simulator
 
-### Design Under Test
+## Installation instructions
+
+SvUTest can be downloaded by running:
+```
+git clone https://github.com/qualcomm/SvUTest
+```
+
+Installation can be done by:
+```
+cd SvUTest
+make install INSTALL_DIR=/path/to/install/dir
+```
+
+Uninstallation or removal can be done by a straightforward deletion of the folder.
+
+## Usage
+
+### Design under test
 
 Let's say we need to test a module that multiplies two floating point numbers:
 
@@ -57,12 +75,12 @@ module floatmul
 endmodule
 ```
 
-### Test Top
+### Test top
 
-We start by creating a ``test_top`` module which has a single interface port of type ``svutest_test_ctrl_if.target`` and a single type parameter ``T_test_case``. It instantiates the DUT, creates an interface blob and calls the ``run()`` method of ``T_Test_case``:
+We start by creating a `test_top` module which has a single interface port of type `svutest_test_ctrl_if.target` and a single type parameter `T_test_case`. It instantiates the DUT, creates an interface blob and calls the `run()` method of `T_test_case`:
 
 ```systemverilog
-module floatmul_test_top
+module floatmul_utest_top
     import floatmul_pkg::*;
     import floatmul_utest_pkg::*;
 #(
@@ -104,8 +122,8 @@ module floatmul_test_top
     
     initial begin
         // Instantiate the interface blob while passing to it the test_ctrl 
-        // and dut_ctrl ifs, along other inputs and output. Instantiate the
-        // test case and pass it the blob. Finally call run().
+        // and dut_ctrl ifs, along with other inputs and output. Instantiate
+        // the test case and pass it the blob. Finally call run().
         floatmul_utest_blob blob = new(tc, dc, a, b, o);
         T_test_case test = new(blob);
         test.run();
@@ -113,24 +131,24 @@ module floatmul_test_top
 endmodule
 ```
 
-### Interface Blob
+### Interface blob
 
-Before the test top is set up, we need to create an interface blob class per dut, derived from ``svutest_pkg::if_blob``, that accepts and stores the test_ctrl, dut_ctrl and other interfaces:
+Before the test top is set up, we need to create an interface blob class per DUT, derived from `svutest_pkg::if_blob`, that accepts and stores the test_ctrl, dut_ctrl and other interfaces:
 
 ```systemverilog
 class floatmul_utest_blob extends svutest_pkg::if_blob;
     valid_data_ready_injector#(float32_t) m_a_injector;     // Built-in injector for valid-ready protocol (input a)
     valid_data_ready_injector#(float32_t) m_b_injector;     // Injector for input b
-    valid_data_ready_extractor#(float32_t) m_o_extractor;   // Extractor for output c
+    valid_data_ready_extractor#(float32_t) m_o_extractor;   // Extractor for output o
     
     function new (
         virtual svutest_test_ctrl_if.target vif_test_ctrl,              // Test Ctrl
         virtual svutest_dut_ctrl_if.driver vif_dut_ctrl,                // Dut Ctrl
         virtual svutest_req_payload_rsp_if#(float32_t).driver vif_a,    // a
         virtual svutest_req_payload_rsp_if#(float32_t).driver vif_b,    // b
-        virtual svutest_req_payload_rsp_if#(float32_t).target vif_o     // c
+        virtual svutest_req_payload_rsp_if#(float32_t).target vif_o     // o
     );
-        // Pass test-ctrl and dut_ctrl svutest_pkg::if_blob::new()
+        // Pass test-ctrl and dut_ctrl to svutest_pkg::if_blob::new()
         super.new(vif_test_ctrl, vif_dut_ctrl);
         
         // Create injectors and extractors
@@ -146,9 +164,9 @@ class floatmul_utest_blob extends svutest_pkg::if_blob;
 endclass
 ```
 
-### Test Case
+### Test case
 
-The next step is to create a test case class per input-output pattern, derived from ``svutest_pkg::test_case``:
+The next step is to create a test case class per input-output pattern, derived from `svutest_pkg::test_case`:
 
 ```systemverilog
 class floatmul_utest_0_0 extends svutest_pkg::test_case;
@@ -157,7 +175,7 @@ class floatmul_utest_0_0 extends svutest_pkg::test_case;
         super.new(blob, "floatmul_utest_0_0");
     endfunction
     
-    // Override the populate() virtual function to set up the transcations
+    // Override the populate() virtual function to set up the transaction
     // that will be injected per interface. This is a function that is
     // run once before actual simulation
     function void populate ();
@@ -185,7 +203,7 @@ class floatmul_utest_0_0 extends svutest_pkg::test_case;
 endclass
 ```
 
-### Regression Top
+### Regression top
 
 The last step is to create a top module that instantiates the test cases and runs them:
 
@@ -196,12 +214,12 @@ module regress_top;
     import fibonacci_utest_pkg::*;
     
     // Create the test_ctrl interface
-    svutest_test_ctrl_if i_floatmul_test2_0_0 ();
+    svutest_test_ctrl_if i_floatmul_utest_0_0 ();
     // Instantiate the test_top while passing the test_ctrl interface
-    floatmul_test_top#(floatmul_test2_0_0) u_floatmul_test2_0_0 (i_floatmul_test2_0_0);
+    floatmul_utest_top#(floatmul_utest_0_0) u_floatmul_utest_0_0 (i_floatmul_utest_0_0);
     
     // Another test case, using a macro that does the above in one line
-    `SVUTEST(floatmul_test_top, floatmul_test2_012_012)
+    `SVUTEST(floatmul_utest_top, floatmul_utest_012_012)
     
     // Test cases for a different DUT
     `SVUTEST(fibonacci_utest_top, fibonacci_utest_0)
@@ -219,8 +237,8 @@ module regress_top;
         test_list list = new();
         
         // Add the test cases to the list by passing the interfaces to add()
-        list.add(i_floatmul_test2_0_0);     
-        list.add(i_floatmul_test2_012_012);
+        list.add(i_floatmul_utest_0_0);     
+        list.add(i_floatmul_utest_012_012);
         list.add(i_fibonacci_utest_0);
         list.add(i_fibonacci_utest_1);
         list.add(i_fibonacci_utest_2);
@@ -239,27 +257,29 @@ endmodule
 
 ### Output
 
-The ``run()`` task of ``test_list`` outputs one line of summary per test case, showing the number of assertions that failed in that test case. A complete summary will be printed at the end. Any failure from ``SVUTEST_ASSERT_EQ`` macros will get printed in additional lines:
+The `run()` task of `test_list` outputs one line of summary per test case, showing the number of assertions that failed in that test case. A complete summary will be printed at the end. Any failure from `SVUTEST_ASSERT_EQ` macros will get printed in additional lines:
 
 ```
-        7000 | fmul:0_0> SVUTEST_ASSERT_EQ failed: /usr2/nvettuva/SvUTest/examples/001_floatmul/floatmul_utest_pkg.sv,58: Expected == 0x0, actual == 0x1
-        7000 | fmul:0_0> COMPLETE. Assertions: 1/2 [FAIL]
-        7000 | fibonacci:0> COMPLETE. Assertions: 1/1 [PASS]
-        7000 | fibonacci:1> COMPLETE. Assertions: 2/2 [PASS]
-        7000 | fibonacci:2> COMPLETE. Assertions: 3/3 [PASS]
-        8000 | fibonacci:3> COMPLETE. Assertions: 4/4 [PASS]
-        8000 | fibonacci:0_2> COMPLETE. Assertions: 3/3 [PASS]
-       10000 | fibonacci:5> COMPLETE. Assertions: 6/6 [PASS]
-       11000 | fibonacci:1_5> COMPLETE. Assertions: 7/7 [PASS]
-       11000 | fibonacci:2_0_3> COMPLETE. Assertions: 6/6 [PASS]
-       13000 | fibonacci:8> COMPLETE. Assertions: 9/9 [PASS]
-       15000 | fmul:012_012> SVUTEST_ASSERT_EQ failed: /usr2/nvettuva/SvUTest/examples/001_floatmul/floatmul_utest_pkg.sv,108: Expected == 0x7f000000, actual == 0x0
-       15000 | fmul:012_012> SVUTEST_ASSERT_EQ failed: /usr2/nvettuva/SvUTest/examples/001_floatmul/floatmul_utest_pkg.sv,110: Expected == 0x7f000000, actual == 0x80000000
-       15000 | fmul:012_012> SVUTEST_ASSERT_EQ failed: /usr2/nvettuva/SvUTest/examples/001_floatmul/floatmul_utest_pkg.sv,111: Expected == 0x80000000, actual == 0x0
-       15000 | fmul:012_012> SVUTEST_ASSERT_EQ failed: /usr2/nvettuva/SvUTest/examples/001_floatmul/floatmul_utest_pkg.sv,113: Expected == 0x80000000, actual == 0x81000000
-       15000 | fmul:012_012> COMPLETE. Assertions: 6/10 [FAIL]
+        7000 | floatmul_utest_0_0> SVUTEST_ASSERT_EQ failed: /../SvUTest/examples/001_floatmul/floatmul_utest_pkg.sv,55: Actual == 0x0, expected == 0x1
+        7000 | floatmul_utest_0_0> COMPLETE. Assertions: 1/2 [FAIL]
+        7000 | fibonacci_utest_0> COMPLETE. Assertions: 1/1 [PASS]
+        7000 | fibonacci_utest_1> COMPLETE. Assertions: 2/2 [PASS]
+        7000 | fibonacci_utest_2> COMPLETE. Assertions: 3/3 [PASS]
+        8000 | fibonacci_utest_3> COMPLETE. Assertions: 4/4 [PASS]
+        8000 | fibonacci_utest_0_2> COMPLETE. Assertions: 3/3 [PASS]
+       10000 | fibonacci_utest_5> COMPLETE. Assertions: 6/6 [PASS]
+       11000 | fibonacci_utest_1_5> COMPLETE. Assertions: 7/7 [PASS]
+       11000 | fibonacci_utest_2_0_3> COMPLETE. Assertions: 6/6 [PASS]
+       13000 | fibonacci_utest_8> COMPLETE. Assertions: 9/9 [PASS]
+       15000 | floatmul_utest_012_012> SVUTEST_ASSERT_EQ failed: /../SvUTest/examples/001_floatmul/floatmul_utest_pkg.sv,102: Actual == 0x7f000000, expected == 0x0
+       15000 | floatmul_utest_012_012> SVUTEST_ASSERT_EQ failed: /../SvUTest/examples/001_floatmul/floatmul_utest_pkg.sv,104: Actual == 0x7f000000, expected == 0x80000000
+       15000 | floatmul_utest_012_012> SVUTEST_ASSERT_EQ failed: /../SvUTest/examples/001_floatmul/floatmul_utest_pkg.sv,105: Actual == 0x80000000, expected == 0x0
+       15000 | floatmul_utest_012_012> SVUTEST_ASSERT_EQ failed: /../SvUTest/examples/001_floatmul/floatmul_utest_pkg.sv,107: Actual == 0x80000000, expected == 0x81000000
+       15000 | floatmul_utest_012_012> COMPLETE. Assertions: 6/10 [FAIL]
        15000 | Status: FAIL | Total: 11, Unresponsive: 0, Timeout: 0, Unchecked: 0, Fail: 2, Pass: 9
 ```
+
+The consolidated summary in the last line of the output `15000 | Status: ... Pass: 9` tells the user how many tests out of total passed, failed, hung or failed to run.
 
 ## Compiling and running
 
@@ -268,17 +288,24 @@ SvUTest framework contains 2 source files:
 src/svutest_if.sv
 src/svutest_pkg.sv
 ```
-and a few header files defined under src:
+and 7 header files defined under src:
 ```
 src/svutest_defines.svh
-...
+src/svutest_core.svh
+src/svutest_extractor.svh
+src/svutest_if_blob.svh
+src/svutest_injector.svh
+src/svutest_test.svh
+src/svutest_testlist.svh
 ```
 
-The source files must be compiled in the order specified above by the user's eda tool like while the header file is typically picked up by providing the include path. A typical invocation from the command line would be:
+SvUTest does not provide compiler binaries or wrappers around standard EDA vendor tools. Building the project must be done manually by compiling the two source files in the order shown above, with the header files picked up automatically by adding `SvUTest/src` to the include path, along with your project files, using a SystemVerilog simulator. A typical command-line invocation looks like:
 
 ```
-<tool> src/svutest_if.sv src/svutest_pkg.sv <include_path_flag> src path_to_other_files
+<simulator> <include-path-flag> /install_path/SvUTest/src /install_path/SvUTest/src/svutest_if.sv /install_path/SvUTest/src/svutest_pkg.sv <test_files>
 ```
+
+`<simulator>` and `<include-path-flag>` should be replaced with the equivalents for your EDA tool, `<test_files>` need to be replaced with the list of your own test files (DUT, test top, blob, test cases and regression top).
 
 ## Documentation
 
@@ -288,7 +315,7 @@ See [guide.md](doc/guide.md) for more information.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Getting in Contact
+## Getting in contact
 
 * [Report an Issue on GitHub](../../issues)
 * [Open a Discussion on GitHub](../../discussions)
@@ -296,4 +323,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-SvUTest is licensed under the [BSD-3-clause License](https://spdx.org/licenses/BSD-3-Clause.html). See [LICENSE.txt](LICENSE.txt) for the full license text.
+SvUTest is licensed under the [BSD-3-Clause-Clear License](https://spdx.org/licenses/BSD-3-Clause-Clear.html). See [LICENSE.txt](LICENSE.txt) for the full license text.
