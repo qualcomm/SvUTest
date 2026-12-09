@@ -89,7 +89,7 @@ The test top needs to create an instance of an interface blob class inside an `i
 An interface blob is a class that acts as a wrapper around the test_ctrl, dut_ctrl and other interfaces that connect to the DUT. This blob needs to be created once per DUT, inside the test top. This class must be derived from `svutest_pkg::if_blob`. The constructor of this class must accept all interfaces, and pass test_ctrl and dut_ctrl interfaces to if_blob base class. The example below creates a blob called `fibonacci_utest_blob`:
 
 ```systemverilog
-virtual class fibonacci_utest_blob extends if_blob;
+class fibonacci_utest_blob extends if_blob;
     valid_data_ready_injector#(logic[7:0]) m_in_injector;
     valid_data_ready_extractor#(logic[31:0]) m_out_extractor;
     
@@ -180,7 +180,7 @@ module regress_top;
     import fibonacci_utest_pkg::*;
     
     svutest_test_ctrl_if i_fibonacci_utest_3 ();
-    fibonacci_utest_top u_fibonacci_utest_3 (i_fibonacci_utest_3);
+    fibonacci_utest_top#(fibonacci_utest_3) u_fibonacci_utest_3 (i_fibonacci_utest_3);
     `SVUTEST(fibonacci_utest_top, fibonacci_utest_5)
     
     initial begin
@@ -333,7 +333,7 @@ Creates an instance of `svutest_test_ctrl_if` with the name `i_test_case`, and a
 
 ### SVUTEST_PARAM(test_top, test_case, param)
 
-Creates an instance of `svutest_test_ctrl_if`, with the name `i_test_case_param`, and an instance of `test_top` with `test_case` as the first argument, `param` as the second argument and `i_test_case` as the only port. `test_top` needs to ensure that two arguments exist in the parameter list.
+Creates an instance of `svutest_test_ctrl_if`, with the name `i_test_case_param`, and an instance of `test_top` with `test_case` as the first argument, `param` as the second argument and `i_test_case_param` as the only port. `test_top` needs to ensure that two arguments exist in the parameter list.
 
 ### SVUTEST_ASSERT(expr)
 
